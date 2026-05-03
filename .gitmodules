@@ -1,0 +1,4 @@
+[submodule "components/kudu"]
+	path = components/kudu
+	url = git@github.com:rch/asf-kudu.git
+	branch = rch/devenv
