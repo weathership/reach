@@ -4,6 +4,11 @@
   dotenv.enable = true;
 
   # ── Languages / toolchain ───────────────────────────────────────
+  # Pin to gcc 14 — the asf-kudu thirdparty build (postgres 17.2 in
+  # particular) doesn't compile under gcc 15's C23-by-default mode
+  # because PG's c.h carries a `typedef unsigned char bool` that
+  # collides with the C23 keyword. The user's previous successful
+  # thirdparty build was on gcc 14.3.
   languages.cplusplus.enable = true;
   languages.python = {
     enable = true;
@@ -13,6 +18,10 @@
 
   # ── Packages ────────────────────────────────────────────────────
   packages = with pkgs; [
+    # Compiler toolchain (gcc 14 — see comment in `languages` block).
+    gcc14
+    gdb
+
     # Build toolchain
     cmake
     ninja
@@ -20,8 +29,28 @@
     just
     mdbook
 
+    # Autotools & friends — required for Kudu thirdparty source builds
+    # (gperftools, libev, lz4, etc. all run autoreconf/configure).
+    autoconf
+    automake
+    gnumake
+    gnupatch
+    libtool
+    flex          # used by gperftools and a few others
+    perl          # used by openssl + several thirdparty configure scripts
+
+    # Source-fetching / archiving
+    curl
+    unzip
+
+    # Misc CLI utilities the Kudu build expects on PATH
+    which
+    lsb-release
+    xxd
+    gh            # github CLI for PRs / releases
+
     # Kudu build dependencies (mirroring asf-kudu/devenv.nix)
-    krb5        # Kerberos: kudu_security depends on libkrb5/gssapi
+    krb5            # Kerberos: kudu_security depends on libkrb5/gssapi
     cyrus_sasl      # SASL: required by kudu_client at link time
     openssl
 
@@ -38,6 +67,9 @@
   env = {
     AERON_DIR = "/dev/shm/aeron-$USER";
     REACH_BUILD_DIR = "$DEVENV_ROOT/build";
+    # Force the kudu thirdparty build (and our own builds) to use gcc 14.
+    CC  = "${pkgs.gcc14}/bin/gcc";
+    CXX = "${pkgs.gcc14}/bin/g++";
     CMAKE_PREFIX_PATH = lib.makeSearchPath ":" [
       "${pkgs.cyrus_sasl.dev}"
       "${pkgs.cyrus_sasl.out}"

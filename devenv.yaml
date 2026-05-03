@@ -1,7 +1,11 @@
 # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
 inputs:
   nixpkgs:
-    url: github:cachix/devenv-nixpkgs/rolling
+    # Pinned to the same revision the asf-kudu thirdparty was last
+    # known to build cleanly under. Tracking `rolling` exposes us to
+    # toolchain drift (gcc 15's C23 default broke postgres 17.2;
+    # glibc 2.42 broke LLVM 11.0 compiler-rt). Bump deliberately.
+    url: github:cachix/devenv-nixpkgs/d1c30452ebecfc55185ae6d1c983c09da0c274ff
 
 # If you're using non-OSS software, you can set allowUnfree to true.
 allowUnfree: true
