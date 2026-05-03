@@ -1,15 +1,19 @@
 # Introduction
 
-Reach is an event-sourced actor system for distributed manufacturing
-telemetry. It uses the **C++ Actor Framework (CAF)** to model
-equipment as actors, **Aeron IPC** to carry events across a
-process boundary at sub-microsecond latency, and **Apache Kudu** for
-durable, columnar persistence of those events.
+Reach is an event-sourced actor system. It uses the **C++ Actor
+Framework (CAF)** to model entities as actors, **Aeron IPC** to carry
+events across a process boundary at sub-microsecond latency, and
+**Apache Kudu** for durable, columnar persistence of those events.
 
-The implementation targets the kind of environment found in lights-out
-manufacturing facilities: continuous operation, predictable tail
-latency, and an audit-grade record of every state transition. A
-typical deployment recovers 100 equipment entities in ≈23 ms (≈4,347
+The system is general-purpose — anywhere durable event sourcing meets
+many concurrent actors over ultra-low-latency IPC, the shape fits.
+The canonical use case driving the design is manufacturing telemetry:
+the requirements found in lights-out facilities (continuous operation,
+predictable tail latency, audit-grade records of every state
+transition) shaped the architectural decisions, and the documentation
+keeps that lens for concreteness.
+
+A typical deployment recovers 100 entities in ≈23 ms (≈4,347
 entities/sec) and sustains continuous telemetry generation across a
 realistic mix of equipment profiles.
 

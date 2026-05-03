@@ -2,15 +2,22 @@
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Event-sourced actor system for distributed manufacturing telemetry,
-combining the **C++ Actor Framework (CAF)** for in-process actors,
-**Aeron IPC** for sub-microsecond inter-process messaging, and
-**Apache Kudu** for low-latency columnar persistence.
+Event-sourced actor system combining the **C++ Actor Framework (CAF)**
+for in-process actors, **Aeron IPC** for sub-microsecond inter-process
+messaging, and **Apache Kudu** for low-latency columnar persistence.
+
+Distributed manufacturing telemetry is the design target — its
+latency budget, audit-trail requirements, and continuous-operation
+needs shaped every piece of the architecture. The primitives generalize
+well past that, though: anywhere you need durable event sourcing for
+many concurrent actors over ultra-low-latency IPC, reach is the right
+shape. Observability pipelines, real-time analytics, simulation
+harnesses, and high-rate sensor networks all fit comfortably.
 
 Reach is part of the [weathership.org](https://weathership.org)
-portfolio of open-source manufacturing-IT tools, and started life as a
-research example inside our [asf-kudu](https://github.com/rch/asf-kudu)
-fork. As the CAF/Aeron layer matured beyond what made sense as an
+portfolio of open-source infrastructure projects. It started life as
+a research example inside our [asf-kudu](https://github.com/rch/asf-kudu)
+fork; as the CAF/Aeron layer matured beyond what made sense as an
 "example" inside Kudu's own tree, we promoted it into its own project
 with Kudu as a submodule dependency.
 

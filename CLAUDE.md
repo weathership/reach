@@ -4,10 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-reach — event-sourced actor system for distributed manufacturing
-telemetry. **CAF** (C++ Actor Framework) for in-process actors, **Aeron
-IPC** for sub-microsecond inter-process messaging, **Apache Kudu** for
-columnar persistence. Apache 2.0.
+reach — event-sourced actor system combining **CAF** (C++ Actor
+Framework) for in-process actors, **Aeron IPC** for sub-microsecond
+inter-process messaging, and **Apache Kudu** for columnar persistence.
+Apache 2.0.
+
+Manufacturing telemetry is the design target that shaped the
+requirements (latency budget, audit-trail, continuous operation), but
+the primitives are general — anywhere durable event sourcing meets
+many concurrent actors over ultra-low-latency IPC. Observability
+pipelines, real-time analytics, sensor networks, simulation harnesses
+all fit.
 
 The architecture is multi-process by design. Actor work happens in one
 process; Kudu persistence in another; Aeron's shared-memory transport
