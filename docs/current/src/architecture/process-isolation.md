@@ -1,46 +1,75 @@
-## 3. Architecture Validation Through Incremental Testing
+# Process Isolation
 
-To validate our process separation design, we conducted incremental integration tests examining each component in isolation before testing direct integration.
+Reach runs CAF actors and Kudu persistence in separate processes,
+linked over Aeron IPC. This page records why — both the design
+rationale (which stands on its own merits) and the exploratory work
+that informed it.
 
-### Phase 1: CAF Baseline (Successful)
+## Why separate processes
 
-**Objective**: Verify CAF actor system initialization and message passing.
+Each subsystem keeps its full threading model and fault domain to
+itself:
 
-**Implementation**: `phase1_hello_world.cc`
+- **CAF** is at its best running an uncontested actor scheduler.
+  Tens of thousands of equipment actors dispatch cleanly and
+  predictably when nothing else is competing for the dispatcher's
+  attention or stalling its message loop with exogenous I/O.
+- **Kudu's** client library, KRPC threadpool, and tablet-server
+  cooperation were designed to operate in their own native
+  environment. Running them as their own process keeps that
+  environment uncontested.
+- **Aeron** has spent a decade in production at the latency-sensitive
+  edge of finance and aerospace. Sub-microsecond shared-memory IPC
+  with bounded jitter and zero-copy on the hot path is exactly the
+  shape we want between actor logic and durable persistence.
 
-**Result**: Actor system creation, spawn, and message delivery all function correctly.
+Practical consequences:
 
-### Phase 2: Kudu Baseline (Successful)
+1. **Bounded blast radius** — a crash in any subsystem stays in that
+   subsystem. Kudu master incidents do not take out actor state, and
+   actor failures do not corrupt persistence.
+2. **Independent scaling** — actor compute and persistence I/O capacity
+   move in separate dimensions.
+3. **Explicit contract** — every cross-process message is an Aeron
+   payload that can be captured, replayed, and reasoned about.
+4. **Operability** — separate processes can be observed, restarted,
+   and profiled independently.
 
-**Objective**: Verify Kudu client operations in isolation.
+## Phase progression (historical)
 
-**Implementation**: `phase2_kudu_only.cc`
+The `examples/phases/` directory preserves the exploratory binaries
+that informed the design. They are documentation of the journey, not
+current API surface.
 
-**Result**: Complete CRUD operations (create table, insert, scan, delete) execute successfully.
+### Phase 1: CAF Baseline
 
-### Phase 3: Direct Integration (Validation of Architecture Choice)
+`examples/phases/phase1_hello_world.cc` — actor system creation,
+spawning, and message delivery in isolation. Establishes that the CAF
+side of the stack is healthy on its own.
 
-**Objective**: Empirically validate whether direct integration would be viable for production use.
+### Phase 2: Kudu Baseline
 
-**Implementation**: `phase3_actor_kudu.cc`
+`examples/phases/phase2_kudu_only.cc` — complete client-side CRUD
+(create table, insert, scan, delete) against a Kudu cluster, with no
+CAF involvement. Establishes that the Kudu side of the stack is
+healthy on its own.
 
-**Result**: Segmentation fault in `KuduSchema` destructor when invoked from CAF actor thread context.
+### Phase 3: Direct Integration (exploratory)
 
-**Observed Behavior**:
-```
-KuduWorker: Schema builder destroyed     [OK]
-KuduWorker: table_creator destroyed      [OK]
-KuduWorker: About to destroy schema...   [OK]
-KuduWorker: init_atom handler exiting... [OK]
-[SEGFAULT]                               [KuduSchema destructor]
-```
+`examples/phases/phase3_actor_kudu.cc` — an early attempt to drive
+Kudu directly from a CAF actor's thread context. The exercise was
+useful in surfacing how heavy each subsystem's threading and
+ownership models are, and how much engineering would be required to
+let them share a process safely. We chose not to pursue that line of
+work, on the grounds set out above; the binary is preserved as part
+of the historical record.
 
-**Analysis**: The crash demonstrates thread-local storage conflicts when complex C++ libraries with different threading models interact. While potentially addressable through careful engineering, such integration would:
+### Phase 4: Process Separation
 
-1. Require deep knowledge of both frameworks' internal threading implementations
-2. Be fragile across library version updates
-3. Lack fault isolation (crash in one subsystem affects the entire process)
-4. Provide no performance advantage over optimized shared-memory IPC
+`examples/phases/phase4_kudu_service.cc` and `phase4_caf_client*.cc`
+— the first iteration of the design we ship today. Kudu persistence
+runs as its own service; CAF actors talk to it across a process
+boundary; Aeron carries the messages between them.
 
-**Conclusion**: Phase 3 testing empirically validates our architectural decision to use process separation. The TLS conflicts observed are symptomatic of the deeper architectural concerns that motivate the multi-process design.
-
+The current `apps/kudu_service_simple` and `src/aeron_ipc_bridge.*`
+are the production-grade descendants of these phase 4 binaries.

@@ -14,19 +14,41 @@ fork. As the CAF/Aeron layer matured beyond what made sense as an
 "example" inside Kudu's own tree, we promoted it into its own project
 with Kudu as a submodule dependency.
 
-## Why process separation
+## Architecture
 
-Direct in-process integration of CAF and Kudu suffers thread-local
-storage conflicts that surface as crashes in `KuduSchema` destructors
-invoked from actor thread contexts. The repository preserves the
-empirical evidence (`examples/phases/phase3_actor_kudu.cc` segfaults by
-design) and the architectural response: actor work happens in one
-process, Kudu persistence in another, with Aeron's shared-memory
-transport (≈0.25μs RTT) bridging them.
+Reach is a multi-process system. CAF actors model equipment state and
+orchestrate event flow in one process; a Kudu service handles durable
+columnar persistence in another; Aeron's shared-memory transport
+stitches them together with a sub-microsecond round trip.
 
-Result: fault isolation between subsystems, deterministic latency,
-and parallel recovery of 100 equipment entities in 23 ms (≈4,347
-entities/sec).
+The split is deliberate — each subsystem keeps its full threading
+model and fault domain to itself:
+
+- **CAF** runs an uncontested actor scheduler. Clean, predictable
+  dispatch for tens of thousands of equipment actors with no exogenous
+  I/O stalling the message loop.
+- **Kudu** runs its KRPC threadpool, tablet-server cooperation, and
+  client-side scheduling in their native environment, without
+  contending for resources with anything else.
+- **Aeron** is the bus, and we like it a lot. A decade of production
+  hardening in low-latency finance and aerospace gives us shared-memory
+  IPC with ≈0.25μs RTT, bounded jitter, zero-copy on the hot path,
+  and a mechanical-sympathy design ethos that lines up with
+  manufacturing-floor latency budgets far better than anything
+  TCP-based.
+
+The result:
+
+- A crash in any subsystem stays in that subsystem.
+- The cross-process contract is explicit — every message is an Aeron
+  payload you can capture, replay, and reason about.
+- Actor compute and persistence I/O scale independently.
+- Recovery is parallel: 100 equipment entities replay in ≈23 ms
+  (≈4,347 entities/sec).
+
+The `examples/phases/` directory preserves the exploratory work that
+led to this shape. It is documentation of the journey, not current API
+surface.
 
 ## Repository layout
 

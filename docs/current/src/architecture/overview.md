@@ -1,8 +1,9 @@
-## 4. Architecture Design
+# System Design
 
-### 4.1 Process Separation with Aeron IPC
-
-To eliminate TLS conflicts while preserving actor model benefits, we adopt a multi-process architecture with ultra-low-latency inter-process communication.
+Reach is a multi-process system with ultra-low-latency
+inter-process communication. CAF actors run in their own process,
+Kudu persistence runs in another, and Aeron's shared-memory transport
+sits between them.
 
 ```mermaid
 graph TB

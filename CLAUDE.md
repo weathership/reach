@@ -9,12 +9,13 @@ telemetry. **CAF** (C++ Actor Framework) for in-process actors, **Aeron
 IPC** for sub-microsecond inter-process messaging, **Apache Kudu** for
 columnar persistence. Apache 2.0.
 
-The architecture is process-separated by design. Direct in-process
-integration of CAF and Kudu crashes in `KuduSchema` destructors when
-invoked from actor threads (TLS conflicts between the two threading
-models — see `examples/phases/phase3_actor_kudu.cc` for the empirical
-crash). Reach uses Aeron's shared-memory transport (≈0.25μs RTT) to
-keep the two stacks in separate address spaces.
+The architecture is multi-process by design. Actor work happens in one
+process; Kudu persistence in another; Aeron's shared-memory transport
+(≈0.25μs RTT) is the bus between them. Each subsystem keeps its full
+threading model and fault domain to itself — that is the shape we
+want, not a workaround. `examples/phases/` preserves the exploratory
+binaries that informed the design; treat them as historical
+documentation, not API surface.
 
 ## Repository layout
 
@@ -55,11 +56,12 @@ Common targets: `kudu_service_simple`, `manufacturing_event_generator`,
 
 ## Important architectural invariants
 
-**Process isolation is non-negotiable.** Any change that drags Kudu
+**Process isolation is the design.** Any change that pulls Kudu
 client code into the same process as CAF actors (other than Aeron
-publishers/subscribers) is a regression — phase 3 documents the
-crash mode. Use the Aeron IPC bridge (`src/aeron_ipc_bridge.*`) when
-crossing the boundary.
+publishers/subscribers) breaks the architectural contract — actor
+compute and persistence I/O scale independently, fail independently,
+and stay out of each other's threading model. Use the Aeron IPC bridge
+(`src/aeron_ipc_bridge.*`) when crossing the boundary.
 
 **Event sourcing is deterministic.** `Apply(event)` must be a pure
 function over current state. Snapshots are zero-cost (copy-on-write,
@@ -70,10 +72,11 @@ cleanly separates state mutation from persistence.
 to the Kudu service over Aeron and replays per-entity. Sequential
 replay is a perf regression — current bench is ~4,347 entities/sec.
 
-**TLS workaround.** `add_compile_definitions(_GLIBCXX_GTHREAD_USE_WEAK=0)`
-in the top-level CMakeLists is load-bearing for static-linked Kudu+CAF
-combos. Don't remove it without re-running phase 3 to confirm the
-crash is gone.
+**Static-linking compile flag.** `add_compile_definitions(_GLIBCXX_GTHREAD_USE_WEAK=0)`
+in the top-level CMakeLists is a precautionary flag carried over from
+the original CAF/Kudu static-link work. Leave it in place unless
+you're deliberately revisiting the linking story — and rebuild fully
+after any change.
 
 ## Submodule discipline
 

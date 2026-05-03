@@ -1,42 +1,55 @@
-# Event-Sourced Actor System with Process Isolation for Distributed Manufacturing
+# Introduction
 
-## Abstract
+Reach is an event-sourced actor system for distributed manufacturing
+telemetry. It uses the **C++ Actor Framework (CAF)** to model
+equipment as actors, **Aeron IPC** to carry events across a
+process boundary at sub-microsecond latency, and **Apache Kudu** for
+durable, columnar persistence of those events.
 
-This work presents a production-ready event sourcing architecture for Industry 4.0 manufacturing environments using process separation and Aeron IPC for inter-process communication. We adopt a multi-process design where the C++ Actor Framework (CAF) manages equipment health actors in one process, while a separate Kudu service process handles distributed persistence. This architecture provides fault isolation, eliminates process-level resource conflicts, and leverages Aeron's ultra-low-latency shared-memory transport (0.25μs RTT) for event persistence. Our implementation achieves parallel recovery of 100 entities in 23ms (4,347 entities/second) and supports continuous high-frequency telemetry generation suitable for lights-out manufacturing facilities.
+The implementation targets the kind of environment found in lights-out
+manufacturing facilities: continuous operation, predictable tail
+latency, and an audit-grade record of every state transition. A
+typical deployment recovers 100 equipment entities in ≈23 ms (≈4,347
+entities/sec) and sustains continuous telemetry generation across a
+realistic mix of equipment profiles.
 
-## 1. Introduction
+## What this documentation covers
 
-Modern manufacturing environments increasingly rely on distributed actor systems for managing equipment telemetry, state transitions, and event-driven workflows. The C++ Actor Framework (CAF) provides location transparency and fault tolerance, while Apache Kudu offers low-latency distributed storage optimized for time-series data. For production systems, architectural decisions must prioritize stability, fault isolation, and proven IPC mechanisms.
+- **Architecture** — process separation, the event-sourcing model, and
+  the implementation patterns that fall out of those decisions
+- **Evaluation** — recovery and throughput results, the manufacturing
+  simulation we use to drive the system, and the process dependency
+  graph
+- **Operations** — how to build, how to wire the system together
+  through `devenv` and `just`, and what to expect at runtime
+- **Roadmap** — five tracks of forward-looking work: complex event
+  processing, attribute-based encryption, ML integration, fully
+  homomorphic encryption for privacy-preserving analytics, and a
+  hierarchical-storage foreign data wrapper
 
-This repository documents our architectural rationale for process separation, presents incremental testing results that validate the design, and provides a complete implementation of an event-sourced manufacturing simulation suitable for profiling and benchmarking.
+## Production requirements that shaped the design
 
-## 2. Background and Motivation
+Lights-out manufacturing facilities operate continuously with minimal
+human intervention. The architecture has to:
 
-### 2.1 Production Requirements for Manufacturing Systems
+1. **Isolate faults** so a crash in any subsystem does not propagate
+2. **Keep IPC predictable** with battle-tested transport, not
+   experimental machinery
+3. **Bound tail latency** at the sub-millisecond level
+4. **Keep schedulers independent** so actor work and storage I/O do
+   not contend for resources
 
-Lights-out manufacturing facilities operate continuously with minimal human intervention, requiring:
+These requirements rule a lot of designs out. They rule the
+process-separated, Aeron-mediated shape we ship in.
 
-1. **Fault Isolation**: Process crashes must not propagate across subsystems
-2. **Stable IPC**: Inter-process communication must be battle-tested for production use
-3. **Observable Performance**: Sub-millisecond latencies with predictable tail behavior
-4. **Resource Independence**: Actor scheduling and storage I/O must not contend
+## Event sourcing and Industry 4.0
 
-### 2.2 CAF I/O Subsystem Considerations
+In lights-out manufacturing environments, equipment operates
+autonomously. Event sourcing gives us:
 
-CAF's network I/O subsystem provides broker-based abstractions for distributed communication. However, for production manufacturing systems requiring continuous operation and deterministic performance:
-
-- The I/O module is actively evolving, with experimental transport protocols
-- Thread-local storage usage in actor frameworks can introduce subtle compatibility issues
-- Custom IPC solutions provide finer control over latency profiles and fault boundaries
-
-**Design Decision**: We adopt Aeron IPC, a proven messaging system with battle-tested reliability in financial trading and aerospace applications, rather than relying on CAF's built-in I/O abstractions.
-
-### 2.3 Industry 4.0 Context
-
-In lights-out manufacturing environments, equipment operates autonomously with minimal human intervention. Event sourcing provides:
-
-1. **Audit trails**: Complete history of equipment state transitions
-2. **Reproducibility**: Deterministic replay for debugging and analysis
-3. **Temporal queries**: Historical state reconstruction at arbitrary timestamps
-4. **Scalability**: Append-only writes enable horizontal scaling
-
+1. **Audit trails** — complete history of equipment state transitions
+2. **Reproducibility** — deterministic replay for debugging and
+   analysis
+3. **Temporal queries** — historical state reconstruction at
+   arbitrary timestamps
+4. **Scalability** — append-only writes enable horizontal scaling
